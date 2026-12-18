@@ -1,0 +1,10 @@
+{
+  "rows": 1000000,
+  "dimensions": 30109,
+  "nnz": 126320094,
+  "ell": 24,
+  "csr_bytes": 1018560784,
+  "expected_slots_per_row": 290.9413796992871,
+  "expected_sketch_payload_bytes": 1163765519,
+  "intersection_cache_bytes": 64000000
+}

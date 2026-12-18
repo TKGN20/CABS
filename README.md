@@ -1,167 +1,57 @@
-# CABS: Cluster-Adaptive Binary Sketching for Sparse AMIPS
+# CABS
 
-## Introduction
+**Adaptive Binary Sketching for Approximate Maximum Inner Product Search over Sparse Vectors**
 
-CABS is a C++17 implementation of approximate maximum inner product search over
-sparse vectors, accompanying *Adaptive Binary Sketching for Approximate Maximum
-Inner Product Search over Sparse Vectors*.
-It combines IDF-aware SOS encoding, spherical partitioning with spillover, and
-cluster-adaptive MinHash candidate generation. Final candidates are ranked by
-their original sparse inner products. Index construction, automatic K/m/B
-calibration, static search and dynamic maintenance are included.
+Yang Song, Shuaida He, Yu Gu, and Ge Yu
 
-## Compilation
+Cluster-Adaptive Binary Sketching (CABS) retrieves the top *k* sparse vectors
+with the largest inner products. It uses adaptive binary encoding and local
+MinHash tables to select candidates, then computes their exact inner products.
 
-Requirements: Linux or WSL, GCC 9+ with OpenMP, CMake 3.16+, Python 3.8+, Git and
-GNU time. Python scripts use the standard library. Native Windows/MSVC builds
-are not supported.
+## Quick start
 
-On Ubuntu, install the dependencies and build:
+Use GCC with C++17 and OpenMP, CMake 3.16+ and Python 3.8+.
+The example needs no dataset download or third-party Python packages.
+If you already have the source, start with the first CMake command in the repository root.
 
 ```bash
-sudo apt-get install git g++ cmake make python3 time
 git clone https://github.com/TKGN20/CABS.git
 cd CABS
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 2
-ctest --test-dir build --output-on-failure
+python3 examples/tiny.py
 ```
 
-The executable is `build/cabs`. `make`, `make test` and `make sanitize` are also
-available for building, testing and ASan/UBSan checks.
+The example builds an index over eight vectors, runs two queries and checks
+the answers against exhaustive search. It then inserts a vector, deletes
+row 0, replaces row 1 and refreshes the index. The first query's top two
+rows change from **0, 1** to **2, 3**. The second query still returns **4, 5**.
 
-## Command Usage
+On Windows, use MinGW-w64 and Ninja in an ASCII path. Add `-G Ninja` to
+the CMake configuration command. With the Windows package, run only
+`python examples/tiny.py build/cabs.exe`.
 
-A small example can be run without downloading any dataset:
+## Paper and code
 
-```bash
-python3 examples/tiny.py --out results/tiny
-```
-
-To also exercise insertion, deletion, update and refresh:
-
-```bash
-python3 examples/tiny.py --maintenance --out results/tiny-maintenance
-```
-
-Both examples generate CSR inputs, call the CABS executable and independently
-check exact ground truth and returned scores. Use a new output directory for
-each run. These are functional examples; their timings are not dataset results.
-
-## Dataset
-
-The public SPLADE inputs are from the
-[BigANN sparse-vector benchmark](https://github.com/harsha-simhadri/big-ann-benchmarks/blob/main/benchmark/datasets.py).
-The two supplied tasks share `queries.dev.csr`:
-
-| Dataset | Base file | Documents | Dimensions |
-| --- | --- | ---: | ---: |
-| SPLADE-0.1M | `base_small.csr` | 100,000 | 30,109 |
-| SPLADE-1M | `base_1M.csr` | 1,000,000 | 30,109 |
-
-Download and verify both scales:
-
-```bash
-bash scripts/download_data.sh
-```
-
-Files are stored in `datasets/SPLADE/`. To prepare only one scale, use
-`python3 scripts/prepare_data.py --scale 0.1M` or `--scale 1M`.
-The [input manifest](configs/datasets.json) fixes download URLs, sizes and
-SHA-256 checksums. Dataset use remains subject to the
-[MS MARCO terms](https://microsoft.github.io/msmarco/).
-
-Inputs use little-endian binary CSR:
-
-```text
-uint64 n, d, nnz
-uint64 indptr[n + 1]
-int32 indices[nnz]
-float32 values[nnz]
-```
-
-Coordinates must be sorted and unique within each row; weights must be finite
-and nonnegative, and base vectors must be nonzero.
-See [datasets/README.md](datasets/README.md) for the full format and checks.
-
-## Reproduction in Linux
-
-Run CABS on either public task:
-
-```bash
-bash scripts/reproduce.sh splade-0.1m
-bash scripts/reproduce.sh splade-1m
-```
-
-Each command verifies inputs, computes exact ground truth, calibrates K/m/B,
-builds a fresh index, runs single-threaded queries and evaluates the outputs.
-The principal defaults are:
-
-| Parameter | Value |
+| Section | Implementation |
 | --- | --- |
-| Result count `k` | 50 |
-| SOS expansion capacity `ell` | 24 |
-| MinHash collision-failure setting `delta_h` | 0.2 |
-| Calibration targets `k_max` | 100 per calibration query |
-| Calibration / evaluation queries | 4 / remaining 6,976 |
-| Seed | 20261007 |
-| Build and GT threads / search threads | 4 / 1 |
-| Timing repeats | 3 |
+| IV-A | [IDF weights and SOS encoding](include/cabs/sketch/adaptive_sos.hpp) |
+| IV-B | [Spherical K-means and boundary spillover](include/cabs/clustering/spherical_partition.hpp) |
+| IV-C | [Local MinHash tables](include/cabs/minhash/local_index.hpp) and [table counts](include/cabs.hpp) |
+| IV-D | [Candidate selection, exact scoring and stopping](include/cabs.hpp) |
+| IV-E | [Sampling and selection of B and K](include/cabs.hpp) |
+| IV-F | [Insertion, deletion, update and refresh](include/maintenance.hpp) |
+| VI | [Data preparation](scripts/prepare_data.py), [evaluation and ablations](scripts/benchmark.py) and [independent verification](scripts/check_results.py) |
 
-Complete settings are in [configs/](configs/); K, local hash counts `m_i` and
-candidate-pool capacity B are selected automatically.
-For existing verified public inputs:
+## Experiments
 
-```bash
-bash scripts/reproduce.sh splade-1m --offline --data-directory /data/SPLADE
-```
+Run `ctest --test-dir build --output-on-failure` for the small tests.
+The [experiment guide](EXPERIMENTS.md) covers SPLADE data, command options,
+parameter studies and ablations. The [method notes](METHOD.md) explain the
+implementation choices.
 
-Append `--eval-queries 100` to evaluate a query subset, or `--out PATH` to select
-a new output directory. Existing runs are never overwritten. Run
-`bash scripts/reproduce.sh --help` for all script options.
+On SPLADE-0.1M, the [local validation](VALIDATION.md) covered all 6,980
+development queries and achieved Recall@50 of 0.985728. The report records
+the test conditions and differences from the paper's measurements.
 
-## Results
-
-New runs are written to `results/DATASET/TIMESTAMP/`. They include
-`metrics.json` (Recall, QPS, IT and IS), `resolved_config.json`, exact GT,
-ranked IDs/scores, per-query times, input/source hashes and execution logs.
-
-Existing measurements and their source versions are listed in
-[the reproducibility notes](docs/REPRODUCIBILITY.md#recorded-results-and-output-files).
-To check the saved records without downloading vectors:
-
-```bash
-python3 scripts/verify_artifacts.py
-```
-
-This recomputes metrics from saved measurement records; it does not rerun
-retrieval or collect new timings.
-Metric definitions, output fields and troubleshooting are in
-[docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md).
-
-## Documentation
-
-- [Reproduction details, measurements and limitations](docs/REPRODUCIBILITY.md)
-- [Algorithm mechanisms and source mapping](docs/PAPER_IMPLEMENTATION.md)
-- [Implementation contract and maintenance](docs/METHOD.md)
-- [Implementation complexity](docs/COMPLEXITY.md)
-- [Final acceptance report and CI evidence](docs/OPEN_SOURCE_ACCEPTANCE.md)
-
-## Reference
-
-Publication metadata will be added when available. For code reuse, cite this
-repository and record the commit used in your experiments:
-
-```bibtex
-@misc{cabs_code,
-  author = {{CABS contributors}},
-  title = {{CABS}: Sparse Approximate Maximum Inner Product Search},
-  year = {2026},
-  url = {https://github.com/TKGN20/CABS},
-  note = {Source code}
-}
-```
-
-## License
-
-[MIT License](LICENSE). Dataset-provider terms apply separately to the vectors.
+[MIT license](LICENSE) · Dataset terms apply separately.
