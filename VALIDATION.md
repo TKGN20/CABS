@@ -14,6 +14,10 @@ k_max = 100, ell = 24, delta_h = 0.2 and seed 20261007.
 | Index time (s) | 144.38 | 22.83 |
 | Index space (GB) | 0.15846 | 0.1415 |
 
+The public base file has 12,729,954 nonzero entries across 100,000 rows
+(127.3 per row). Table I reports 126.3. The query mean is 49.1 in both.
+The exact data snapshot used for Table I has not been confirmed.
+
 The local build used GCC 16.2 in Release mode on Windows x64 with an
 AMD Ryzen 7 8845H. Two versions ran concurrently to compare their rankings.
 Search used one thread per process. Local times are diagnostic only.
@@ -23,21 +27,19 @@ overhead and build buffers. The paper's performance has not been reproduced.
 
 ### Checks
 
-- The previous and optimized builds produced identical CSV bytes, including
+- The two local builds produced identical CSV files, including
   query numbers, ranks, document numbers, scores and search counters.
 - The independent NumPy checker accumulated exact inner products by
   coordinate and checked all 349,000 returned scores. It found
   344,019 hits in the exact top 50, resolving ties by row number.
 - The selected index had K = 56, B = 903 and 47 to 149 tables per cluster.
-  Early stops occurred on 0 queries. Exhaustive fallback occurred on 0.
-- Search visited 56.00 clusters on average. The mean number of rows
+  Every query visited all 56 clusters. None required exhaustive fallback.
+- The mean number of rows
   verified per query was 12,019.7, with a median of 11,818.5 and range of
   3,624 to 25,853.
 
-Every query visited all 56 clusters. The stopping rule saved no cluster
-visits in this run. Per-cluster filtering still reduced exact verification
-to about 12% of the data on average. This is a workload observation.
-The small example separately tests a case where early stopping applies.
+Candidate selection limited exact verification to about 12% of the data
+on average. The [small example](examples/tiny.py) illustrates early stopping.
 
 ## Repeat the check
 

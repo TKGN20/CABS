@@ -10,8 +10,10 @@
   --limit 100 --evaluate --metrics metrics.json > rankings.csv
 ```
 
-The two paths are required. Supply positional parameters in the order shown
-below or omit trailing values. The index is built before the query file is read.
+Both file paths are required. Supply the positional parameters in the order
+shown below. You can omit trailing values to use their defaults. Choose
+`k_max` below the number of active vectors and `k` at most that number.
+CABS selects index parameters from data vectors before reading the queries.
 
 | Parameter | Default | Meaning |
 | --- | ---: | --- |
@@ -78,7 +80,7 @@ This reads the CSR in chunks. It reports the file size, expected SOS payload
 and intersection cache separately. Allow additional space for cluster centers,
 hash tables, vector capacities, row metadata and temporary allocations.
 
-## Reproduction in Linux
+## CABS experiments on Linux
 
 Start with a short evaluation. Use a new output directory for each run.
 
@@ -88,22 +90,29 @@ queries=datasets/SPLADE/queries.dev.csr
 python3 scripts/benchmark.py "$base" "$queries" --limit 100 --out results/check
 ```
 
-For the sensitivity experiments in Figs. 5 and 6 and the component comparison
-in Table III, use SPLADE-1M. The same commands accept a compatible
-SPLADE-FULL base and its matching queries. Exact evaluation scans the full
+The default build requires more than 100 data vectors. For a smaller
+example, see [the eight-vector example](examples/tiny.py).
+
+Figures 5 and 6 vary the base encoding length and the tolerance threshold
+on SPLADE-1M and SPLADE-FULL. Table III uses SPLADE-1M. The commands below
+use SPLADE-1M. To run the sensitivity studies on SPLADE-FULL, supply its
+base and query files. Exact evaluation scans the full
 collection for every query. Add `--limit 100` for a shorter check.
 
 ```bash
 base=datasets/SPLADE/base_1M.csr
+queries=datasets/SPLADE/queries.dev.csr
 python3 scripts/benchmark.py "$base" "$queries" --study ell --out results/ell
 python3 scripts/benchmark.py "$base" "$queries" --study delta --out results/delta
 python3 scripts/benchmark.py "$base" "$queries" --study ablation --out results/ablation
 ```
 
-Each run builds a fresh index. The script preserves unsuccessful configurations
-in the manifest and logs. The scripts run CABS and its variants. Other methods,
-additional datasets and the matched-recall curves in Fig. 7 require separate inputs
-and runs. See [validation scope](VALIDATION.md).
+See the [Table III variant names](METHOD.md#component-ablation-table-iii).
+The ablation command reports Recall@50 and QPS for each configuration.
+The QPS columns at Recall@50 of 0.94, 0.95 and 0.96 in Table III, the
+external baselines and the curves in Fig. 7 require separate experiments.
+
+Each run builds a new index. Check the manifest and logs for failed runs. See [validation scope](VALIDATION.md).
 
 ## Results
 
@@ -137,8 +146,9 @@ recall and counters. See [validation results](VALIDATION.md).
 ./build/cabs base.csr queries.csr --operations examples/operations.txt --evaluate > updated.csv
 ```
 
-The [example operations](examples/operations.txt) assume at least two
-dimensions, two active rows and a maximum coordinate of at least 1.
+The [example operations](examples/operations.txt) require at least two
+dimensions and a maximum coordinate of at least 1. The default build
+rank requires more than 100 active vectors.
 An insert appends a new row. An update replaces a row with a new row number.
 Deletion marks the row inactive. Refresh rebuilds the index over active vectors.
 Operations are sequential and affect only the current process. See
